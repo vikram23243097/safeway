@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "thin-cortex-4g33w",
+    "production": "thin-cortex-4g33w"
+  }
+}

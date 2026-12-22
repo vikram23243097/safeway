@@ -1,0 +1,151 @@
+rules_version = '2';
+
+// Assumed Data Model (VazhiSafe — Crowdsourced Street Safety & Night Check-in):
+// - Collection safetyReports/{docId}:
+//     ownerId: string (required, immutable, 1..128)
+//     authorName: string (required, immutable on peer vote, 1..80)
+//     category: string (required, enum: street_light|busy_crowd|safe_haven|dark_spot|isolated)
+//     lightingLevel: int (required, 1..5)
+//     crowdLevel: int (required, 1..5)
+//     areaName: string (required, 1..140)
+//     note: string (optional/empty allowed, 0..300)
+//     lat: number (required, -90..90)
+//     lng: number (required, -180..180)
+//     helpfulBy: list of unique UIDs (required, <= 500)
+//     helpfulCount: int (required, >= 0)
+//     createdAt: string (required, immutable, ISO 8601 UTC)
+// - Collection tripCheckins/{docId}:
+//     ownerId: string (required, immutable, 1..128)
+//     originLabel: string (required, immutable, 1..160)
+//     destinationLabel: string (required, immutable, 1..160)
+//     travelMode: string (required, immutable, enum: WALK|TWO_WHEELER|DRIVE|TRANSIT)
+//     safetyScore: int (required, immutable, 0..100)
+//     durationText: string (required, immutable, 1..40)
+//     status: string (required, enum: active|arrived)
+//     createdAt: string (required, immutable, ISO 8601 UTC)
+//
+// Access Matrix:
+// - safetyReports: public read (map pins); authenticated create (ownerId == auth.uid, helpfulBy == [], helpfulCount == 0);
+//   owner update (immutable ownerId/createdAt/helpfulBy/helpfulCount) OR peer helpfulBy +/-1 .toSet() toggle; owner delete.
+// - tripCheckins: strictly private to ownerId (get/list/create/update/delete).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidIsoDate(val) {
+      return val is string
+        && val.size() >= 10
+        && val.size() <= 40
+        && val.matches("^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T.*");
+    }
+
+    function isValidSafetyReport(data) {
+      return data.keys().hasAll([
+          'ownerId', 'authorName', 'category', 'lightingLevel', 'crowdLevel',
+          'areaName', 'note', 'lat', 'lng', 'helpfulBy', 'helpfulCount', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'authorName', 'category', 'lightingLevel', 'crowdLevel',
+          'areaName', 'note', 'lat', 'lng', 'helpfulBy', 'helpfulCount', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.authorName is string && data.authorName.trim().size() >= 1 && data.authorName.size() <= 80
+        && data.category is string && data.category in ['street_light', 'busy_crowd', 'safe_haven', 'dark_spot', 'isolated']
+        && data.lightingLevel is int && data.lightingLevel >= 1 && data.lightingLevel <= 5
+        && data.crowdLevel is int && data.crowdLevel >= 1 && data.crowdLevel <= 5
+        && data.areaName is string && data.areaName.trim().size() >= 1 && data.areaName.size() <= 140
+        && data.note is string && data.note.size() <= 300
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.helpfulBy is list && data.helpfulBy.size() <= 500
+        && data.helpfulBy.size() == data.helpfulBy.toSet().size()
+        && data.helpfulCount is int && data.helpfulCount >= 0
+        && isValidIsoDate(data.createdAt);
+    }
+
+    function isPeerHelpfulToggle() {
+      return isAuthenticated()
+        && request.auth.uid != resource.data.ownerId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['helpfulBy', 'helpfulCount'])
+        && isValidSafetyReport(request.resource.data)
+        && (
+          (
+            !(request.auth.uid in resource.data.helpfulBy)
+            && request.resource.data.helpfulBy.size() == resource.data.helpfulBy.size() + 1
+            && request.resource.data.helpfulBy.toSet() == resource.data.helpfulBy.toSet().union([request.auth.uid].toSet())
+            && request.resource.data.helpfulCount == resource.data.helpfulCount + 1
+          )
+          ||
+          (
+            (request.auth.uid in resource.data.helpfulBy)
+            && request.resource.data.helpfulBy.size() == resource.data.helpfulBy.size() - 1
+            && request.resource.data.helpfulBy.toSet() == resource.data.helpfulBy.toSet().difference([request.auth.uid].toSet())
+            && request.resource.data.helpfulCount >= 0
+            && request.resource.data.helpfulCount == resource.data.helpfulCount - 1
+          )
+        );
+    }
+
+    function isValidTripCheckin(data) {
+      return data.keys().hasAll([
+          'ownerId', 'originLabel', 'destinationLabel', 'travelMode',
+          'safetyScore', 'durationText', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'originLabel', 'destinationLabel', 'travelMode',
+          'safetyScore', 'durationText', 'status', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.originLabel is string && data.originLabel.trim().size() >= 1 && data.originLabel.size() <= 160
+        && data.destinationLabel is string && data.destinationLabel.trim().size() >= 1 && data.destinationLabel.size() <= 160
+        && data.travelMode is string && data.travelMode in ['WALK', 'TWO_WHEELER', 'DRIVE', 'TRANSIT']
+        && data.safetyScore is int && data.safetyScore >= 0 && data.safetyScore <= 100
+        && data.durationText is string && data.durationText.trim().size() >= 1 && data.durationText.size() <= 40
+        && data.status is string && data.status in ['active', 'arrived']
+        && isValidIsoDate(data.createdAt);
+    }
+
+    match /safetyReports/{docId} {
+      allow get, list: if true;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.helpfulBy == []
+        && request.resource.data.helpfulCount == 0
+        && isValidSafetyReport(request.resource.data);
+      allow update: if (
+          isDocOwner()
+          && areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'helpfulBy', 'helpfulCount'])
+          && isValidSafetyReport(request.resource.data)
+        ) || isPeerHelpfulToggle();
+      allow delete: if isDocOwner();
+    }
+
+    match /tripCheckins/{docId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidTripCheckin(request.resource.data);
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged([
+          'ownerId', 'originLabel', 'destinationLabel', 'travelMode',
+          'safetyScore', 'durationText', 'createdAt'
+        ])
+        && isValidTripCheckin(request.resource.data);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

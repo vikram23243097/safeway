@@ -1,0 +1,18 @@
+{
+  "name": "SafeWay — இரவுப் பாதுகாப்பு & வெளிச்ச வழி மேப்",
+  "short_name": "SafeWay",
+  "description": "Crowdsourced nighttime street lighting, crowd activity, and safe route map for Android, iOS, and Windows.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0A0D12",
+  "theme_color": "#0A0D12",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

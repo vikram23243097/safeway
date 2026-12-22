@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "SafetyReport": {
+      "title": "Street Safety Report",
+      "description": "Crowdsourced street lighting, crowd activity, or hazard pin on the VazhiSafe map.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the contributor.",
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of contributor.",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Safety category.",
+          "pattern": "^(street_light|busy_crowd|safe_haven|dark_spot|isolated)$"
+        },
+        "lightingLevel": {
+          "type": "number",
+          "description": "Street lighting rating 1 (dark) to 5 (bright)."
+        },
+        "crowdLevel": {
+          "type": "number",
+          "description": "Foot traffic rating 1 (empty) to 5 (active)."
+        },
+        "areaName": {
+          "type": "string",
+          "description": "Street or neighborhood name.",
+          "maxLength": 140
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional context note.",
+          "maxLength": 300
+        },
+        "lat": {
+          "type": "number",
+          "description": "Latitude (-90 to 90)."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Longitude (-180 to 180)."
+        },
+        "helpfulBy": {
+          "type": "array",
+          "description": "Unique UIDs confirming this report is accurate."
+        },
+        "helpfulCount": {
+          "type": "number",
+          "description": "Count of confirmations."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 UTC timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "authorName",
+        "category",
+        "lightingLevel",
+        "crowdLevel",
+        "areaName",
+        "lat",
+        "lng",
+        "helpfulBy",
+        "helpfulCount",
+        "createdAt"
+      ]
+    },
+    "TripCheckin": {
+      "title": "Night Trip Check-in",
+      "description": "Private safe-walk / safe-commute log for a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the traveler.",
+          "maxLength": 128
+        },
+        "originLabel": {
+          "type": "string",
+          "description": "Starting location label.",
+          "maxLength": 160
+        },
+        "destinationLabel": {
+          "type": "string",
+          "description": "Destination label.",
+          "maxLength": 160
+        },
+        "travelMode": {
+          "type": "string",
+          "description": "Mode of travel.",
+          "pattern": "^(WALK|DRIVE|TWO_WHEELER|TRANSIT)$"
+        },
+        "safetyScore": {
+          "type": "number",
+          "description": "Computed route safety score (0-100)."
+        },
+        "durationText": {
+          "type": "string",
+          "description": "Estimated travel duration.",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "description": "Check-in status.",
+          "pattern": "^(active|arrived)$"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 UTC timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "originLabel",
+        "destinationLabel",
+        "travelMode",
+        "safetyScore",
+        "durationText",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/safetyReports/{docId}": {
+      "schema": "SafetyReport",
+      "description": "Publicly readable crowdsourced street safety pins; authenticated owners create/delete; peers can toggle helpfulBy."
+    },
+    "/tripCheckins/{docId}": {
+      "schema": "TripCheckin",
+      "description": "Private night trip check-ins strictly scoped to ownerId."
+    }
+  }
+}
